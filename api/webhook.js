@@ -5095,6 +5095,15 @@ async function handleIntent(intentResult, session, products, from) {
                 bestCategory = collarCat;
             }
 
+            // Specific routing for Double Pocket Shirt queries (excluding checks):
+            const isDoublePocketShirtSearch = !cleanedQ.includes('check') &&
+                (cleanedQ.includes('double pocket') || cleanedQ.includes('doublepocket') || cleanedQ.includes('double piket') || cleanedQ.includes('double poket'));
+            if (isDoublePocketShirtSearch) {
+                const dpCat = inStock.find(p => (p.category || '').toLowerCase() === 'double pocket shirt')?.category
+                    || 'Double Pocket Shirt';
+                bestCategory = dpCat;
+            }
+
             const categoryProducts = applyPriceFilter(
                 inStock.filter(p => {
                     if (isLinenPantSearch) {
@@ -5185,6 +5194,10 @@ async function handleIntent(intentResult, session, products, from) {
                         return (p.category || '').toLowerCase() === 'collar t shirt' ||
                             (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase() === 'collar t shirt')) ||
                             (p.name || '').toLowerCase().startsWith('collar t shirt -');
+                    }
+                    if (isDoublePocketShirtSearch) {
+                        return (p.category || '').toLowerCase() === 'double pocket shirt' ||
+                            (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase() === 'double pocket shirt'));
                     }
                     const target = (bestCategory || '').toLowerCase().trim();
                     const pCat = (p.category || '').toLowerCase().trim();
