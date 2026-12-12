@@ -5076,8 +5076,17 @@ async function handleIntent(intentResult, session, products, from) {
                 bestCategory = embroideredCat;
             }
 
+            // Specific routing for FIFA Hoody queries:
+            const isFifaHoodySearch = (cleanedQ.includes('fifa') || queryWords.includes('fifa') || queryWords.includes('fif')) &&
+                (cleanedQ.includes('hood') || cleanedQ.includes('hodd') || queryWords.some(w => w.includes('hood') || w.includes('hodd')));
+            if (isFifaHoodySearch) {
+                const fifaHoodyCat = inStock.find(p => (p.category || '').toLowerCase() === 'fifa hoody')?.category
+                    || 'FIFA Hoody';
+                bestCategory = fifaHoodyCat;
+            }
+
             // Specific routing for Hoodies queries:
-            const isHoodieSearch = cleanedQ.includes('hood') || queryWords.some(w => w.includes('hood'));
+            const isHoodieSearch = !isFifaHoodySearch && (cleanedQ.includes('hood') || queryWords.some(w => w.includes('hood')));
             if (isHoodieSearch) {
                 const hoodieCat = inStock.find(p => (p.category || '').toLowerCase() === 'hoodies')?.category
                     || inStock.find(p => (p.category || '').toLowerCase().includes('hood'))?.category
@@ -5184,6 +5193,11 @@ async function handleIntent(intentResult, session, products, from) {
                         return (p.category || '').toLowerCase().includes('bottom embroidery') ||
                             (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase().includes('bottom embroidery'))) ||
                             (p.name || '').toLowerCase().includes('bottom embroidery');
+                    }
+                    if (isFifaHoodySearch) {
+                        return (p.category || '').toLowerCase() === 'fifa hoody' ||
+                            (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase() === 'fifa hoody')) ||
+                            (p.name || '').toLowerCase().startsWith('fifa hoody');
                     }
                     if (isHoodieSearch) {
                         return (p.category || '').toLowerCase().includes('hood') ||
