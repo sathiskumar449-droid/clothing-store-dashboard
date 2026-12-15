@@ -4973,8 +4973,17 @@ async function handleIntent(intentResult, session, products, from) {
                 bestCategory = popcornCat;
             }
 
+            // Specific routing for White Track Pant queries:
+            const isWhiteTrackSearch = (cleanedQ.includes('white') || queryWords.includes('white')) &&
+                (cleanedQ.includes('track') || queryWords.includes('track') || cleanedQ.includes('trak') || queryWords.includes('trak') || cleanedQ.includes('tarck') || queryWords.includes('tarck'));
+            if (isWhiteTrackSearch) {
+                const whiteTrackCat = inStock.find(p => (p.category || '').toLowerCase() === 'white track pant')?.category
+                    || 'White Track Pant';
+                bestCategory = whiteTrackCat;
+            }
+
             // Specific routing for 3pcs track pants queries:
-            const is3pcsTrackSearch = !isLycraTrackSearch && !isLycraShortsSearch && !isCargoTrackSearch && !isPopcornTrackSearch && (cleanedQ.includes('3pcs') || queryWords.includes('3pcs') ||
+            const is3pcsTrackSearch = !isLycraTrackSearch && !isLycraShortsSearch && !isCargoTrackSearch && !isPopcornTrackSearch && !isWhiteTrackSearch && (cleanedQ.includes('3pcs') || queryWords.includes('3pcs') ||
                 ((queryWords.includes('track') || cleanedQ.includes('track')) &&
                  !queryWords.includes('popcorn') && !cleanedQ.includes('popcorn') &&
                  !queryWords.includes('popcorm') && !cleanedQ.includes('popcorm') &&
@@ -4982,6 +4991,7 @@ async function handleIntent(intentResult, session, products, from) {
                  !queryWords.includes('baggy') && !cleanedQ.includes('baggy') &&
                  !queryWords.includes('cargo') && !cleanedQ.includes('cargo') &&
                  !queryWords.includes('lycra') && !cleanedQ.includes('lycra') &&
+                 !queryWords.includes('white') && !cleanedQ.includes('white') &&
                  !queryWords.includes('jogger') && !cleanedQ.includes('jogger')));
             if (is3pcsTrackSearch) {
                 const threePcsCat = inStock.find(p => (p.category || '').toLowerCase() === '3pcs track pants')?.category
