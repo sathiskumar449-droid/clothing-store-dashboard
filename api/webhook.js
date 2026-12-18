@@ -4918,9 +4918,13 @@ async function handleIntent(intentResult, session, products, from) {
                 !queryWords.includes('cotton') && !cleanedQ.includes('cotton');
 
             if (isLinenSearch && !isLinenPantSearch) {
-                const koreanLinenCat = inStock.find(p => (p.category || '').toLowerCase() === 'korean linen shirts')?.category;
-                if (koreanLinenCat) {
-                    bestCategory = koreanLinenCat;
+                const isKoreanQuery = queryWords.includes('korean') || cleanedQ.includes('korean');
+                const targetLinenCat = isKoreanQuery
+                    ? inStock.find(p => (p.category || '').toLowerCase() === 'korean linen shirts')?.category
+                    : (inStock.find(p => (p.category || '').toLowerCase() === 'linen shirt')?.category
+                        || inStock.find(p => (p.category || '').toLowerCase() === 'korean linen shirts')?.category);
+                if (targetLinenCat) {
+                    bestCategory = targetLinenCat;
                 }
             }
 
