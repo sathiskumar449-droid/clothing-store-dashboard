@@ -4986,9 +4986,9 @@ async function handleIntent(intentResult, session, products, from) {
                 bestCategory = whiteTrackCat;
             }
 
-            // Specific routing for 3pcs track pants queries:
+            // Specific routing for Track Pants (3 Pc Track Pant) queries:
             const is3pcsTrackSearch = !isLycraTrackSearch && !isLycraShortsSearch && !isCargoTrackSearch && !isPopcornTrackSearch && !isWhiteTrackSearch && (cleanedQ.includes('3pcs') || queryWords.includes('3pcs') ||
-                ((queryWords.includes('track') || cleanedQ.includes('track')) &&
+                ((queryWords.includes('track') || cleanedQ.includes('track') || queryWords.includes('tac') || queryWords.includes('tacs') || queryWords.includes('trak') || queryWords.includes('tarck')) &&
                  !queryWords.includes('popcorn') && !cleanedQ.includes('popcorn') &&
                  !queryWords.includes('popcorm') && !cleanedQ.includes('popcorm') &&
                  !queryWords.includes('adidas') && !cleanedQ.includes('adidas') &&
@@ -4998,9 +4998,10 @@ async function handleIntent(intentResult, session, products, from) {
                  !queryWords.includes('white') && !cleanedQ.includes('white') &&
                  !queryWords.includes('jogger') && !cleanedQ.includes('jogger')));
             if (is3pcsTrackSearch) {
-                const threePcsCat = inStock.find(p => (p.category || '').toLowerCase() === '3pcs track pants')?.category
-                    || '3pcs Track Pants';
-                bestCategory = threePcsCat;
+                const trackCat = inStock.find(p => (p.category || '').toLowerCase() === 'track pants')?.category
+                    || inStock.find(p => (p.category || '').toLowerCase() === '3pcs track pants')?.category
+                    || 'Track Pants';
+                bestCategory = trackCat;
             }
 
             // Specific routing for chava shirts queries:
@@ -5174,9 +5175,10 @@ async function handleIntent(intentResult, session, products, from) {
                             (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase().includes('acid')));
                     }
                     if (is3pcsTrackSearch) {
+                        const hasNewTrack = inStock.some(x => x.category === 'Track Pants');
+                        if (hasNewTrack) return p.category === 'Track Pants';
                         return p.category === '3pcs Track Pants' ||
-                            (Array.isArray(p.categories) && p.categories.includes('3pcs Track Pants')) ||
-                            (p.name || '').toLowerCase().includes('3pcs track pant');
+                            (Array.isArray(p.categories) && p.categories.includes('3pcs Track Pants'));
                     }
                     if (isLycraShortsSearch) {
                         return ((p.category || '').toLowerCase().includes('short') || (p.name || '').toLowerCase().includes('short')) &&
