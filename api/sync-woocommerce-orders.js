@@ -132,7 +132,7 @@ export const syncWooOrders = async (req, res) => {
         let page = 1;
         // Sync orders modified in the last 10 days to capture updates & status changes
         const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
-        const rowsToUpsert = [];
+        const allOrders = [];
 
         // Loop through pages until fewer than perPage returned
         while (true) {
@@ -149,31 +149,58 @@ export const syncWooOrders = async (req, res) => {
             const orders = Array.isArray(resp.data) ? resp.data : [];
             if (orders.length === 0) break;
 
-            for (const order of orders) {
-                const row = buildOrderRow(order);
-                rowsToUpsert.push(row);
-            }
+            allOrders.push(...orders);
 
             if (orders.length < perPage) break;
             page += 1;
         }
 
-        if (rowsToUpsert.length === 0) {
+        if (allOrders.length === 0) {
             return res.json({ success: true, message: 'No orders modified in the last 10 days', synced: 0 });
         }
 
-        const { error: upsertError } = await supabase
-            .from('orders')
-            .upsert(rowsToUpsert, { onConflict: 'id' });
-
-        if (upsertError) {
-            console.error('Sync upsert error:', upsertError.message);
-            return res.status(500).json({ success: false, message: upsertError.message });
-        }
-
-        return res.json({ success: true, synced: rowsToUpsert.length });
+        const result = await upsertOrderRows(allOrders);
+        return res.json({ success: true, synced: result.synced });
     } catch (err) {
         console.error('❌ Sync Woo Orders Error:', err.message || err);
+        return res.status(500).json({ success: false, message: err.message || String(err) });
+    }
+};
+
+async function upsertOrderRows(orders) {
+    const rowsToUpsert = (orders || [])
+        .filter(o => o && o.id)
+        .map(buildOrderRow);
+
+    if (rowsToUpsert.length === 0) {
+        return { synced: 0 };
+    }
+
+    const { error: upsertError } = await supabase
+        .from('orders')
+        .upsert(rowsToUpsert, { onConflict: 'id' });
+
+    if (upsertError) {
+        throw new Error(upsertError.message);
+    }
+
+    return { synced: rowsToUpsert.length };
+}
+
+// POST /api/sync-woocommerce-orders/browser
+// Accepts WooCommerce v3 order objects fetched directly from the owner's logged-in browser
+// (bypassing Cloudflare server-side 403 blocks) and upserts them into Supabase orders.
+export const importWooOrdersFromBrowser = async (req, res) => {
+    try {
+        const orders = Array.isArray(req.body?.orders) ? req.body.orders : [];
+        if (orders.length === 0) {
+            return res.status(400).json({ success: false, message: 'No orders provided' });
+        }
+
+        const result = await upsertOrderRows(orders);
+        return res.json({ success: true, synced: result.synced });
+    } catch (err) {
+        console.error('❌ Browser Import Woo Orders Error:', err.message || err);
         return res.status(500).json({ success: false, message: err.message || String(err) });
     }
 };
