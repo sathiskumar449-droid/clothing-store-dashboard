@@ -1,6 +1,18 @@
 import axios from 'axios';
 import { supabase } from '../lib/supabase.js';
 
+const CF_BYPASS_KEY = process.env.CF_BYPASS_KEY || '';
+const WOO_FETCH_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    'Accept': 'application/json, text/plain, */*',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Connection': 'keep-alive',
+    'Sec-Fetch-Dest': 'empty',
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Site': 'cross-site',
+    ...(CF_BYPASS_KEY ? { 'X-WC-Bypass': CF_BYPASS_KEY } : {}),
+};
+
 // Utilities copied from api/woocommerce-order-webhook.js to keep row shape identical
 function normalizeIndianPhone(rawPhone) {
     if (!rawPhone) return null;
@@ -133,7 +145,7 @@ export const syncWooOrders = async (req, res) => {
                 page
             };
 
-            const resp = await axios.get(url, { params, timeout: 20000 });
+            const resp = await axios.get(url, { params, headers: WOO_FETCH_HEADERS, timeout: 20000 });
             const orders = Array.isArray(resp.data) ? resp.data : [];
             if (orders.length === 0) break;
 
