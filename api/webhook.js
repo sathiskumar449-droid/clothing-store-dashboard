@@ -4908,6 +4908,20 @@ async function handleIntent(intentResult, session, products, from) {
                 bestCategory = bootcutCat;
             }
 
+            // Specific routing for Jeans Pant queries (excluding explicit "offer jeans"):
+            const isOfferJeansSearch = (cleanedQ.includes('offer') || queryWords.includes('offer')) &&
+                (cleanedQ.includes('jean') || queryWords.some(w => w.includes('jean')));
+            const isJeansPantSearch = !isOfferJeansSearch &&
+                (cleanedQ.includes('jean') || queryWords.some(w => w === 'jean' || w === 'jeans'));
+            if (isOfferJeansSearch) {
+                bestCategory = inStock.find(p => (p.category || '').toLowerCase() === 'offer jeans pant')?.category
+                    || 'Offer Jeans Pant';
+            } else if (isJeansPantSearch) {
+                bestCategory = inStock.find(p => (p.category || '').toLowerCase() === 'jeans pant')?.category
+                    || inStock.find(p => (p.category || '').toLowerCase() === 'jean pant')?.category
+                    || 'Jeans Pant';
+            }
+
             // Specific routing for linen / Korean linen shirt queries:
             // When customer types "lenin", "linen", "korean linen shirt", "linen shirt", etc.
             // without specifying "half sleeve" or "cotton" or "pant", route directly to "Korean Linen Shirts".
@@ -5138,6 +5152,23 @@ async function handleIntent(intentResult, session, products, from) {
                     if (isBootcutSearch) {
                         return (p.category || '').toLowerCase() === 'bootcut pants' ||
                             (Array.isArray(p.categories) && p.categories.some(c => (c || '').toLowerCase() === 'bootcut pants'));
+                    }
+                    if (isOfferJeansSearch) {
+                        const pCatLower = (p.category || '').toLowerCase();
+                        const pCatsLower = (Array.isArray(p.categories) ? p.categories : []).map(c => (c || '').toLowerCase());
+                        return pCatLower.includes('offer') && pCatLower.includes('jean') ||
+                            pCatsLower.some(c => c.includes('offer') && c.includes('jean')) ||
+                            (p.name || '').toLowerCase().includes('offer jean');
+                    }
+                    if (isJeansPantSearch) {
+                        const pCatLower = (p.category || '').toLowerCase();
+                        const pCatsLower = (Array.isArray(p.categories) ? p.categories : []).map(c => (c || '').toLowerCase());
+                        if (pCatLower.includes('offer') || pCatsLower.some(c => c.includes('offer')) || (p.name || '').toLowerCase().includes('offer jean')) {
+                            return false;
+                        }
+                        return pCatLower === 'jeans pant' || pCatLower === 'jean pant' ||
+                            pCatsLower.includes('jeans pant') || pCatsLower.includes('jean pant') ||
+                            (p.name || '').toLowerCase().startsWith('jeans pant');
                     }
                     if (isBrushCottonSearch) {
                         return (p.category || '').toLowerCase().includes('brush') ||

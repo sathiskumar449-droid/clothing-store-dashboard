@@ -1,10 +1,11 @@
 // api/products.js  — Supabase version (replaces fs-based implementation)
 // deploy: 2026-09-22 — bump to trigger clothing-store-api Vercel redeploy
+import crypto from 'crypto';
 import { supabase } from '../lib/supabase.js';
 import { verifyWooWebhookSignature } from '../lib/wooWebhookAuth.js';
 import { clearProductsCache } from './webhook.js';
 import { fetchProductImageFromPermalink } from '../lib/utils.js';
-import { refreshSitemapCategoryUrls } from '../lib/categoryUrls.js';
+import { refreshSitemapCategoryUrls, updateCategoryUrlsFromWpTerms } from '../lib/categoryUrls.js';
 import { autoUpdateCategoryCollage } from '../lib/collage.js';
 
 const WOOCOMMERCE_WEBHOOK_SECRET = (process.env.WOOCOMMERCE_WEBHOOK_SECRET || '').trim();
@@ -463,7 +464,11 @@ const mapWooProductToDb = (p) => {
         stock:       mapWooStockToSupabase(p),
         sizes:       sizes,
         image_uri:   (() => {
-            let src = p.images?.[0]?.src || p.images?.[0]?.url || p.images?.[0]?.guid || p.image_uri || p.imageUri || null;
+            const explicitMirror = p.image_uri || p.imageUri || '';
+            if (typeof explicitMirror === 'string' && explicitMirror.includes('/product-images/')) {
+                return explicitMirror;
+            }
+            let src = p.images?.[0]?.src || p.images?.[0]?.url || p.images?.[0]?.guid || explicitMirror || null;
             if (!src && Array.isArray(p.images) && p.images.length > 0) {
                 src = typeof p.images[0] === 'string' ? p.images[0] : (p.images[0]?.src || null);
             }
@@ -574,8 +579,11 @@ export const syncProducts = async (req, res) => {
         console.log(`✅ Successfully synced ${dbProducts.length} products to database! (${deletedCount} removed)`);
         clearProductsCache();
 
-        // Automatically warm category URLs and collages in background
-        refreshSitemapCategoryUrls().catch(() => {});
+        if (Array.isArray(req.body.wpCategories) && req.body.wpCategories.length > 0) {
+            await updateCategoryUrlsFromWpTerms(req.body.wpCategories).catch(() => {});
+        } else {
+            refreshSitemapCategoryUrls().catch(() => {});
+        }
         const uniqueCategories = [...new Set(dbProducts.map(p => p.category).filter(Boolean))];
         Promise.allSettled(uniqueCategories.slice(0, 15).map(cat => autoUpdateCategoryCollage(cat, dbProducts))).catch(() => {});
 
@@ -843,5 +851,110 @@ export const handleWooWebhook = async (req, res) => {
     } catch (error) {
         console.error('❌ WooCommerce Webhook Error:', error.message);
         res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+function hashImageSrc(src) {
+    return crypto.createHash('md5').update(String(src || '')).digest('hex').slice(0, 10);
+}
+
+// POST /api/products/mirror-check
+// Checks which WooCommerce product images already have a current mirror in Supabase Storage
+// so browser sync only uploads new or changed thumbnails.
+export const checkMirroredProductImages = async (req, res) => {
+    try {
+        const items = Array.isArray(req.body?.items) ? req.body.items : [];
+        if (items.length === 0) {
+            return res.json({ success: true, mirrored: {}, needUpload: [] });
+        }
+
+        const existingMap = new Map();
+        let from = 0;
+        while (true) {
+            const { data, error } = await supabase
+                .from('products')
+                .select('id, image_uri')
+                .range(from, from + 999);
+            if (error) throw error;
+            if (!data || data.length === 0) break;
+            for (const row of data) existingMap.set(Number(row.id), row.image_uri || '');
+            if (data.length < 1000) break;
+            from += 1000;
+        }
+
+        const mirrored = {};
+        const needUpload = [];
+        for (const item of items) {
+            const id = Number(item?.id);
+            const src = item?.src || '';
+            if (!id || !src) continue;
+            const hash = hashImageSrc(src);
+            const expectedSuffix = `/product-images/p_${id}_${hash}.jpg`;
+            const currentUri = existingMap.get(id) || '';
+            if (currentUri.includes(expectedSuffix)) {
+                mirrored[id] = currentUri;
+            } else {
+                needUpload.push({ id, src, hash });
+            }
+        }
+
+        return res.json({ success: true, mirrored, needUpload });
+    } catch (err) {
+        console.error('❌ mirror-check error:', err.message);
+        return res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+// POST /api/products/mirror-upload
+// Receives resized JPEG dataUrls from the owner's logged-in browser and stores them in
+// public Supabase Storage ('product-images') so bot/collage fetches never hit Cloudflare 403.
+export const uploadMirroredProductImages = async (req, res) => {
+    try {
+        const items = Array.isArray(req.body?.items) ? req.body.items : [];
+        if (items.length === 0) {
+            return res.json({ success: true, urls: {} });
+        }
+
+        try {
+            const { data: buckets } = await supabase.storage.listBuckets();
+            if (!buckets || !buckets.some(b => b.name === 'product-images')) {
+                await supabase.storage.createBucket('product-images', {
+                    public: true,
+                    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp']
+                });
+            }
+        } catch (bucketErr) {
+            console.warn('[ProductImages] Bucket check skipped:', bucketErr.message);
+        }
+
+        const urls = {};
+        for (const item of items) {
+            const id = Number(item?.id);
+            const hash = String(item?.hash || '').replace(/[^a-f0-9]/gi, '').slice(0, 10);
+            const dataUrl = String(item?.dataUrl || '');
+            const b64Match = dataUrl.match(/^data:image\/[a-z+]+;base64,(.+)$/i);
+            if (!id || !hash || !b64Match) continue;
+
+            const buf = Buffer.from(b64Match[1], 'base64');
+            const filename = `p_${id}_${hash}.jpg`;
+            const { error: upErr } = await supabase.storage
+                .from('product-images')
+                .upload(filename, buf, {
+                    contentType: 'image/jpeg',
+                    cacheControl: '31536000',
+                    upsert: true
+                });
+            if (upErr) {
+                console.warn(`[ProductImages] Upload failed for ${filename}:`, upErr.message);
+                continue;
+            }
+            const { data: pub } = supabase.storage.from('product-images').getPublicUrl(filename);
+            if (pub?.publicUrl) urls[id] = pub.publicUrl;
+        }
+
+        return res.json({ success: true, urls });
+    } catch (err) {
+        console.error('❌ mirror-upload error:', err.message);
+        return res.status(500).json({ success: false, message: err.message });
     }
 };
