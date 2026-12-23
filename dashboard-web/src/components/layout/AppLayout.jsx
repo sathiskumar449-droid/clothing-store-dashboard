@@ -4,12 +4,12 @@ import BottomNav from './BottomNav';
 
 export default function AppLayout() {
   return (
-    <div className="flex h-full min-h-screen bg-slate-50">
-      {/* Desktop sidebar */}
+    <div className="flex h-screen w-full overflow-hidden bg-[#f6f7f9]">
+      {/* Desktop Chat Box App style icon rail */}
       <Sidebar />
 
-      {/* Main content — pushed right on desktop, full width on mobile */}
-      <main className="flex-1 md:ml-64 min-h-screen pb-20 md:pb-0 overflow-y-auto">
+      {/* Main content */}
+      <main className="flex-1 min-w-0 h-full overflow-y-auto pb-16 md:pb-0">
         <Outlet />
       </main>
 

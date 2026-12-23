@@ -1,12 +1,12 @@
-export default function StatCard({ title, value, icon: Icon, color = 'indigo', trend, subtitle }) {
+export default function StatCard({ title, value, icon: Icon, color = 'emerald', trend, subtitle }) {
   const colorMap = {
-    indigo: { bg: 'bg-indigo-50', icon: 'bg-indigo-500', text: 'text-indigo-600' },
-    emerald: { bg: 'bg-emerald-50', icon: 'bg-emerald-500', text: 'text-emerald-600' },
+    indigo: { bg: 'bg-emerald-50', icon: 'bg-[#00a884]', text: 'text-[#008069]' },
+    emerald: { bg: 'bg-emerald-50', icon: 'bg-[#00a884]', text: 'text-[#008069]' },
     amber: { bg: 'bg-amber-50', icon: 'bg-amber-500', text: 'text-amber-600' },
     rose: { bg: 'bg-rose-50', icon: 'bg-rose-500', text: 'text-rose-600' },
-    violet: { bg: 'bg-violet-50', icon: 'bg-violet-500', text: 'text-violet-600' },
+    violet: { bg: 'bg-teal-50', icon: 'bg-teal-600', text: 'text-teal-700' },
   };
-  const c = colorMap[color] || colorMap.indigo;
+  const c = colorMap[color] || colorMap.emerald;
 
   return (
     <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 hover:shadow-md transition-shadow duration-200">

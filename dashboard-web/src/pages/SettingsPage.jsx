@@ -23,8 +23,8 @@ function Section({ title, icon: Icon, children }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 md:p-6">
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-100">
-        <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-          <Icon size={16} className="text-indigo-600" />
+        <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center">
+          <Icon size={16} className="text-[#008069]" />
         </div>
         <h2 className="text-sm font-bold text-gray-800">{title}</h2>
       </div>
@@ -42,7 +42,7 @@ function Field({ label, id, children }) {
   );
 }
 
-const inputCls = "w-full px-3.5 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent transition";
+const inputCls = "w-full px-3.5 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#00a884] focus:border-transparent transition";
 
 export default function SettingsPage() {
   const [storeSettings, setStoreSettings] = useState(defaultStore);
@@ -187,7 +187,7 @@ export default function SettingsPage() {
               className={`flex items-center gap-2 px-4 py-2.5 min-h-11 rounded-xl text-sm font-semibold transition-all duration-300 ease-in-out active:scale-95 ${
                 savedStore
                   ? 'bg-emerald-600 text-white'
-                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                  : 'bg-[#00a884] text-white hover:bg-[#008069]'
               }`}
             >
               {savedStore ? <CheckCircle size={15} /> : <Save size={15} />}
@@ -218,7 +218,7 @@ export default function SettingsPage() {
               className={`flex items-center gap-2 px-4 py-2.5 min-h-11 rounded-xl text-sm font-semibold transition-all duration-300 ease-in-out active:scale-95 ${
                 savedStore
                   ? 'bg-emerald-600 text-white'
-                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                  : 'bg-[#00a884] text-white hover:bg-[#008069]'
               }`}
             >
               {savedStore ? <CheckCircle size={15} /> : <Save size={15} />}
@@ -281,7 +281,7 @@ export default function SettingsPage() {
               className={`flex items-center gap-2 px-4 py-2.5 min-h-11 rounded-xl text-sm font-semibold transition-all duration-300 ease-in-out active:scale-95 ${
                 savedWoo
                   ? 'bg-emerald-600 text-white'
-                  : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                  : 'bg-[#00a884] text-white hover:bg-[#008069]'
               }`}
             >
               {savedWoo ? <CheckCircle size={15} /> : <Save size={15} />}

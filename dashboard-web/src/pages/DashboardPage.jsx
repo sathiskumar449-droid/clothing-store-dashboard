@@ -217,7 +217,7 @@ export default function DashboardPage() {
           </h2>
           <button
             onClick={() => navigate('/orders')}
-            className="text-xs text-indigo-600 font-medium hover:underline"
+            className="text-xs text-[#008069] font-semibold hover:underline"
           >
             View all
           </button>

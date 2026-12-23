@@ -13,7 +13,7 @@ function Toggle({ checked, onChange }) {
       type="button"
       onClick={onChange}
       className={`w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ${
-        checked ? "bg-indigo-600" : "bg-gray-300"
+        checked ? "bg-[#00a884]" : "bg-gray-300"
       }`}
     >
       <div
@@ -25,7 +25,7 @@ function Toggle({ checked, onChange }) {
   );
 }
 
-const inputCls = "w-full px-3.5 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent transition font-mono";
+const inputCls = "w-full px-3.5 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#00a884] focus:border-transparent transition font-mono";
 
 export default function CouponSettings() {
   const [couponCode, setCouponCode] = useState("");
@@ -79,8 +79,8 @@ export default function CouponSettings() {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 md:p-6">
       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-gray-100">
-        <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-          <Tag size={16} className="text-indigo-600" />
+        <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center">
+          <Tag size={16} className="text-[#008069]" />
         </div>
         <h2 className="text-sm font-bold text-gray-800">Coupon Settings</h2>
       </div>
@@ -132,7 +132,7 @@ export default function CouponSettings() {
                 ? "bg-emerald-600 text-white"
                 : saving
                 ? "bg-gray-300 text-gray-500"
-                : "bg-indigo-600 text-white hover:bg-indigo-700"
+                : "bg-[#00a884] text-white hover:bg-[#008069]"
             }`}
           >
             {saved ? <CheckCircle size={15} /> : <Save size={15} />}

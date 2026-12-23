@@ -174,10 +174,10 @@ export default function BillingPage() {
       <div ref={ref} id="invoice-content" className="p-6 bg-white">
         {/* Store header */}
         <div className="text-center mb-5">
-          <h2 className="text-xl font-bold text-indigo-700">{storeName}</h2>
+          <h2 className="text-xl font-bold text-[#008069]">{storeName}</h2>
           {storeAddress && <p className="text-xs text-gray-500">{storeAddress}</p>}
           {storePhone && <p className="text-xs text-gray-500">📞 {storePhone}</p>}
-          <div className="mt-2 border-t-2 border-indigo-600 pt-2">
+          <div className="mt-2 border-t-2 border-[#00a884] pt-2">
             <p className="text-sm font-bold text-gray-700">TAX INVOICE</p>
           </div>
         </div>
@@ -212,7 +212,7 @@ export default function BillingPage() {
         <div className="overflow-x-auto mb-4">
           <table className="w-full text-xs min-w-[420px]">
             <thead>
-              <tr className="bg-indigo-600 text-white">
+              <tr className="bg-[#00a884] text-white">
                 <th className="text-left py-2 px-3 rounded-tl-lg">#</th>
                 <th className="text-left py-2 px-3">Item</th>
                 <th className="text-center py-2 px-3">Size</th>
@@ -233,9 +233,9 @@ export default function BillingPage() {
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-indigo-200">
+              <tr className="border-t-2 border-emerald-200">
                 <td colSpan={3} className="py-2 px-3 font-bold text-right text-gray-700">Total</td>
-                <td className="py-2 px-3 font-bold text-right text-indigo-700 text-base">
+                <td className="py-2 px-3 font-bold text-right text-[#008069] text-base">
                   ₹{(order.totalPrice || 0).toLocaleString('en-IN')}
                 </td>
               </tr>
@@ -312,13 +312,13 @@ export default function BillingPage() {
 
                 <button
                   onClick={handlePrint}
-                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-10 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 transition-all duration-200"
+                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-10 text-xs font-medium rounded-lg bg-[#00a884] text-white hover:bg-[#008069] active:scale-95 transition-all duration-200"
                 >
                   <Printer size={13} /> Print
                 </button>
                 <button
                   onClick={handleDownloadPDF}
-                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-10 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 active:scale-95 transition-all duration-200"
+                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-10 text-xs font-medium rounded-lg bg-emerald-50 text-[#008069] hover:bg-emerald-100 active:scale-95 transition-all duration-200"
                 >
                   <Download size={13} /> PDF
                 </button>
@@ -398,7 +398,7 @@ export default function BillingPage() {
           placeholder="Search by order ID or customer name..."
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="w-full pl-9 pr-4 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 shadow-sm"
+          className="w-full pl-9 pr-4 py-2.5 min-h-11 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#00a884] shadow-sm"
         />
       </div>
 
@@ -421,7 +421,7 @@ export default function BillingPage() {
                 <div
                   key={id}
                   onClick={() => setSelectedOrder(order)}
-                  className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:shadow-md hover:border-indigo-200 transition-all group"
+                  className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between cursor-pointer hover:shadow-md hover:border-emerald-200 transition-all group"
                 >
                   <div>
                     <p className="text-sm font-semibold text-gray-800">{name}</p>
@@ -450,8 +450,8 @@ export default function BillingPage() {
                       )}
                     </button>
 
-                    <div className="w-9 h-9 rounded-xl bg-indigo-50 group-hover:bg-indigo-100 flex items-center justify-center transition-colors">
-                      <Receipt size={16} className="text-indigo-500" />
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 group-hover:bg-emerald-100 flex items-center justify-center transition-colors">
+                      <Receipt size={16} className="text-[#008069]" />
                     </div>
                   </div>
                 </div>

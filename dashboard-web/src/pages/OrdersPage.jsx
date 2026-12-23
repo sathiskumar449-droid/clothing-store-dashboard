@@ -379,7 +379,7 @@ export default function OrdersPage() {
             onClick={() => setSearchParams({ tab })}
             className={`flex-1 min-w-max rounded-lg px-3 py-2 text-xs font-semibold capitalize transition-colors duration-300 ease-in-out ${
               activeTab === tab
-                ? 'bg-white text-indigo-700 shadow-sm'
+                ? 'bg-white text-[#008069] shadow-sm'
                 : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -431,8 +431,8 @@ export default function OrdersPage() {
                   >
                     {index + 1}
                   </span>
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50">
-                    <ShoppingBag size={16} className="text-indigo-500" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50">
+                    <ShoppingBag size={16} className="text-[#008069]" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -504,7 +504,7 @@ export default function OrdersPage() {
                             key={status}
                             disabled={updating === id}
                             onClick={() => handleStatusUpdate(order, status)}
-                            className="min-h-10 rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium capitalize transition-all duration-200 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 disabled:opacity-50"
+                            className="min-h-10 rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium capitalize transition-all duration-200 hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#008069] active:scale-95 disabled:opacity-50"
                           >
                             {updating === id ? '...' : status}
                           </button>

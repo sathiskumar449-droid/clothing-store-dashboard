@@ -48,8 +48,8 @@ export default function DashboardPasswordGate({ children }) {
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-        <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center mb-4">
-          <Lock size={18} className="text-indigo-600" />
+        <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center mb-4">
+          <Lock size={18} className="text-[#008069]" />
         </div>
         <h1 className="text-lg font-bold text-gray-900">Dashboard Locked</h1>
         <p className="text-sm text-gray-500 mt-1 mb-4">
@@ -66,7 +66,7 @@ export default function DashboardPasswordGate({ children }) {
                 setError(false);
               }}
               placeholder="Password"
-              className="w-full px-3 py-2 pr-10 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-3 py-2 pr-10 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#00a884] focus:border-transparent"
             />
             <button
               type="button"
@@ -83,7 +83,7 @@ export default function DashboardPasswordGate({ children }) {
           )}
           <button
             type="submit"
-            className="w-full mt-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors"
+            className="w-full mt-4 py-2 rounded-lg bg-[#00a884] text-white text-sm font-semibold hover:bg-[#008069] transition-colors"
           >
             Unlock
           </button>

@@ -5,7 +5,6 @@ import DashboardPage from './pages/DashboardPage';
 import ChatsPage from './pages/ChatsPage';
 import OrdersPage from './pages/OrdersPage';
 import BillingPage from './pages/BillingPage';
-import ProductsPage from './pages/ProductsPage';
 import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
@@ -26,7 +25,7 @@ export default function App() {
           <Route path="chats/:phone" element={<ChatsPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="billing" element={<BillingPage />} />
-          <Route path="products" element={<ProductsPage />} />
+          <Route path="products" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="settings"
             element={
@@ -35,6 +34,7 @@ export default function App() {
               </DashboardPasswordGate>
             }
           />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>

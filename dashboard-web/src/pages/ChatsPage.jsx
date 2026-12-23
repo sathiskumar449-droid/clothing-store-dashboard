@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Send, Bot, BotOff, Trash2, ArrowLeft, RefreshCw, MessageSquare,
-  CheckCheck, ChevronDown, Pencil, X, Check
+  CheckCheck, ChevronDown, Pencil, X, Check, Search, Plus, Smile, ShoppingBag
 } from 'lucide-react';
 import {
   getAllChats, getChatHistory, sendMessage, toggleBot, deleteChat,
@@ -11,25 +11,36 @@ import {
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import Loader from '../components/ui/Loader';
 import EmptyState from '../components/ui/EmptyState';
-import Badge from '../components/ui/Badge';
+
+const QUICK_REPLIES = [
+  'Thank you for shopping with Super Collections! 🙏',
+  'Your order has been dispatched. Tracking details will be shared shortly! 🚚',
+  'Please share your size & delivery address so we can assist you.',
+  'Checking your order details, please wait a moment.'
+];
 
 function formatTime(ts) {
   if (!ts) return '';
   try {
     const d = new Date(ts);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
   } catch {
     return '';
   }
 }
 
-function formatDate(ts) {
+function getDateDividerLabel(ts) {
   if (!ts) return '';
   try {
     const d = new Date(ts);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'TODAY';
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) return 'YESTERDAY';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   } catch {
     return '';
   }
@@ -41,17 +52,28 @@ function formatChatListTimestamp(ts) {
     const d = new Date(ts);
     if (isNaN(d.getTime())) return '';
     const now = new Date();
-    if (d.toDateString() === now.toDateString()) return 'Today';
+    const timeStr = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    if (d.toDateString() === now.toDateString()) return `Today, ${timeStr}`;
 
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
-    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    if (d.toDateString() === yesterday.toDateString()) return `Yesterday, ${timeStr}`;
 
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     return `${dd}/${mm}/${d.getFullYear()}`;
   } catch {
     return '';
+  }
+}
+
+function isTodayTimestamp(ts) {
+  if (!ts) return false;
+  try {
+    const d = new Date(ts);
+    return !isNaN(d.getTime()) && d.toDateString() === new Date().toDateString();
+  } catch {
+    return false;
   }
 }
 
@@ -68,6 +90,8 @@ export default function ChatsPage() {
   const [refreshingChats, setRefreshingChats] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [search, setSearch] = useState('');
+  const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'paused' | 'today'
+  const [showQuickReplies, setShowQuickReplies] = useState(false);
 
   // Edit / Delete states
   const [activeMenuIndex, setActiveMenuIndex] = useState(null);
@@ -76,6 +100,7 @@ export default function ChatsPage() {
   const [editingSubmit, setEditingSubmit] = useState(false);
 
   const messagesEndRef = useRef(null);
+  const inputRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -98,6 +123,7 @@ export default function ChatsPage() {
     setLoadingMsgs(true);
     setEditingIndex(null);
     setActiveMenuIndex(null);
+    setShowQuickReplies(false);
     navigate(`/chats/${phone}`, { replace: true });
     try {
       const res = await getChatHistory(phone);
@@ -115,8 +141,7 @@ export default function ChatsPage() {
     try {
       const res = await getChatHistory(activeChat.customerPhone);
       const chat = res.data?.chat || {};
-      const newMsgs = chat.messages || [];
-      setMessages(newMsgs);
+      setMessages(chat.messages || []);
       setActiveChat(chat);
     } catch {/* silent */}
   }, [activeChat?.customerPhone]);
@@ -136,11 +161,13 @@ export default function ChatsPage() {
     if (!text.trim() || !activeChat || sending) return;
     const msgText = text.trim();
     setText('');
+    setShowQuickReplies(false);
     setSending(true);
 
     const tempMsg = {
       sender: 'owner',
       text: msgText,
+      type: 'text',
       timestamp: new Date().toISOString(),
     };
     setMessages(prev => [...prev, tempMsg]);
@@ -218,56 +245,134 @@ export default function ChatsPage() {
   };
 
   useEffect(() => {
-    const handleOutsideClick = () => setActiveMenuIndex(null);
+    const handleOutsideClick = () => {
+      setActiveMenuIndex(null);
+      setShowQuickReplies(false);
+    };
     window.addEventListener('click', handleOutsideClick);
     return () => window.removeEventListener('click', handleOutsideClick);
   }, []);
 
-  const filtered = (chats || []).filter(c =>
-    String(c?.customerName || '').toLowerCase().includes(search.toLowerCase()) ||
-    String(c?.customerPhone || '').includes(search)
-  );
+  const pausedCount = useMemo(() => (chats || []).filter(c => c?.botPaused).length, [chats]);
+  const todayCount = useMemo(() => (chats || []).filter(c => isTodayTimestamp(c?.lastUpdated)).length, [chats]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (chats || []).filter(c => {
+      if (chatFilter === 'paused' && !c?.botPaused) return false;
+      if (chatFilter === 'today' && !isTodayTimestamp(c?.lastUpdated)) return false;
+      if (!q) return true;
+      return (
+        String(c?.customerName || '').toLowerCase().includes(q) ||
+        String(c?.customerPhone || '').includes(q) ||
+        String(c?.lastMessage || '').toLowerCase().includes(q)
+      );
+    });
+  }, [chats, search, chatFilter]);
 
   return (
-    <div className="flex h-full w-full min-h-[calc(100vh-80px)] md:min-h-screen overflow-hidden bg-[#f0f2f5]">
-      {/* Chat List Panel */}
-      <div className={`
-        ${activeChat ? 'hidden md:flex' : 'flex'}
-        flex-col w-full md:w-90 bg-white border-r border-[#d1d7db] shrink-0 h-full overflow-hidden
-      `}>
-        {/* List Header */}
-        <div className="px-3 py-3 bg-[#f0f2f5] flex items-center justify-between border-b border-[#d1d7db] shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-full bg-[#00a884] flex items-center justify-center text-white font-bold shrink-0">
-              SC
+    <div className="flex h-full w-full overflow-hidden bg-white">
+      {/* Left Chat List Panel (Chat Box App style) */}
+      <div
+        className={`
+          ${activeChat ? 'hidden md:flex' : 'flex'}
+          flex-col w-full md:w-[340px] lg:w-[370px] bg-white border-r border-slate-200 shrink-0 h-full overflow-hidden
+        `}
+      >
+        {/* Top App Brand Header */}
+        <div className="px-4 pt-3.5 pb-2.5 bg-white flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#00a884] flex items-center justify-center text-white shrink-0 shadow-xs">
+              <MessageSquare size={18} />
             </div>
-            <div>
-              <h1 className="text-base font-bold text-[#111b21]">WhatsApp Chats</h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-[17px] font-bold text-slate-900 truncate">Chat Box</h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold shrink-0">
+                Customer Chats
+              </span>
             </div>
           </div>
           <button
             onClick={fetchChats}
-            className="min-w-11 min-h-11 flex items-center justify-center rounded-full hover:bg-[#eaebeb] text-[#54656f] transition-all duration-200 active:scale-90"
+            title="Refresh chats"
+            className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 transition-colors active:scale-95"
           >
-            <RefreshCw size={18} className={refreshingChats ? 'animate-spin' : ''} />
+            <RefreshCw size={16} className={refreshingChats ? 'animate-spin text-[#00a884]' : ''} />
           </button>
         </div>
 
-        {/* Search */}
-        <div className="px-3 py-2 bg-white border-b border-[#e9edef] shrink-0">
-          <div className="relative">
+        {/* Rounded Search Input */}
+        <div className="px-3.5 pb-2.5 bg-white shrink-0">
+          <div className="relative flex items-center bg-slate-100 rounded-xl px-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#00a884]/30 border border-transparent focus-within:border-[#00a884] transition-all">
+            <Search size={15} className="text-slate-400 shrink-0" />
             <input
               type="text"
-              placeholder="Search or start a new chat..."
+              placeholder="Search by customer or message..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-4 pr-3 py-1.5 min-h-11 text-sm rounded-lg border border-transparent bg-[#f0f2f5] text-[#111b21] placeholder-[#667781] focus:outline-none focus:bg-white focus:border-[#00a884] transition-all"
+              className="w-full pl-2.5 pr-2 py-2 text-[13px] bg-transparent text-slate-800 placeholder-slate-400 focus:outline-none"
             />
+            {search && (
+              <button onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-600 p-0.5">
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
 
+        {/* Filter Pills (All / Bot Off / Today) matching Chat Box App */}
+        <div className="px-3.5 pb-3 border-b border-slate-100 flex items-center gap-2 shrink-0 overflow-x-auto">
+          <button
+            onClick={() => setChatFilter('all')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors shrink-0 ${
+              chatFilter === 'all'
+                ? 'border-[#00a884] bg-emerald-50 text-[#008069]'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                chatFilter === 'all' ? 'bg-[#00a884] text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {chats.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setChatFilter('paused')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors shrink-0 ${
+              chatFilter === 'paused'
+                ? 'border-[#00a884] bg-emerald-50 text-[#008069]'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <span>Bot Off</span>
+            {pausedCount > 0 && (
+              <span className="px-1.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">
+                {pausedCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setChatFilter('today')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors shrink-0 ${
+              chatFilter === 'today'
+                ? 'border-[#00a884] bg-emerald-50 text-[#008069]'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <span>Today</span>
+            <span className="px-1.5 rounded-full text-[10px] font-bold bg-blue-600 text-white">
+              {todayCount}
+            </span>
+          </button>
+        </div>
+
         {/* Chat Items */}
-        <div className="flex-1 overflow-y-auto bg-white">
+        <div className="flex-1 overflow-y-auto bg-white divide-y divide-slate-100">
           {loadingChats ? (
             <Loader size="sm" text="Loading chats..." />
           ) : filtered.length === 0 ? (
@@ -280,35 +385,46 @@ export default function ChatsPage() {
                 <div
                   key={chat.customerPhone}
                   onClick={() => openChat(chat.customerPhone)}
-                  className={`
-                    flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-[#f0f2f5]
-                    transition-all relative group
-                    ${isChatActive ? 'bg-[#eaebeb]' : 'hover:bg-[#f5f6f6]'}
-                  `}
+                  className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors relative group ${
+                    isChatActive ? 'bg-[#e7f8ef]' : 'hover:bg-slate-50'
+                  }`}
                 >
-                  {isChatActive && (
-                    <div className="absolute left-0 top-0 bottom-0 w-[5px] bg-[#00a884]"></div>
-                  )}
-
-                  <div className="w-12 h-12 rounded-full bg-[#00a884]/10 text-[#00a884] flex items-center justify-center text-base font-bold shrink-0">
+                  <div className="w-11 h-11 rounded-full bg-[#00a884] text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-2xs">
                     {avatarInitial}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-[#111b21] truncate">{chat.customerName || chat.customerPhone}</p>
-                      <span className="text-xs text-[#667781] shrink-0 ml-2">{formatChatListTimestamp(chat.lastUpdated)}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[13.5px] font-semibold text-slate-900 truncate">
+                        {chat.customerName || chat.customerPhone}
+                      </p>
+                      <span
+                        className={`text-[11px] shrink-0 font-medium ${
+                          isChatActive ? 'text-[#008069]' : 'text-slate-400'
+                        }`}
+                      >
+                        {formatChatListTimestamp(chat.lastUpdated)}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between mt-1">
-                      <p className="text-xs text-[#667781] truncate pr-4">{chat.lastMessage || 'No messages'}</p>
-                      <Badge status={chat.botPaused ? 'paused' : 'active'} label={chat.botPaused ? 'Bot Off' : 'Bot On'} />
+                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                      <p className="text-xs text-slate-500 truncate">
+                        {chat.lastMessage || 'No messages'}
+                      </p>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {chat.botPaused && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">
+                            Paused
+                          </span>
+                        )}
+                        <button
+                          onClick={e => { e.stopPropagation(); handleDelete(chat.customerPhone); }}
+                          title="Delete chat"
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-all"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  <button
-                    onClick={e => { e.stopPropagation(); handleDelete(chat.customerPhone); }}
-                    className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full hover:bg-rose-50 text-gray-400 hover:text-rose-600 transition-all ml-1"
-                  >
-                    <Trash2 size={15} />
-                  </button>
                 </div>
               );
             })
@@ -316,59 +432,86 @@ export default function ChatsPage() {
         </div>
       </div>
 
-      {/* Chat Window */}
+      {/* Right Chat Conversation Panel */}
       <div className={`flex-1 flex flex-col ${activeChat ? 'flex' : 'hidden md:flex'} bg-[#efeae2] relative h-full overflow-hidden`}>
-        {/* Background Wallpaper Pattern Overlay */}
-        <div 
-          className="absolute inset-0 opacity-[0.06] pointer-events-none"
+        {/* Subtle WhatsApp Doodle Pattern Overlay */}
+        <div
+          className="absolute inset-0 opacity-[0.05] pointer-events-none"
           style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='%23000000' fill-opacity='0.4'%3E%3Cpath d='M50 50c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10zM10 10c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10c0 5.523-4.477 10-10 10S0 25.523 0 20s4.477-10 10-10zm10 8c4.418 0 8-3.582 8-8s-3.582-8-8-8-8 3.582-8 8 3.582 8 8 8zm40 40c4.418 0 8-3.582 8-8s-3.582-8-8-8-8 3.582-8 8 3.582 8 8 8z'/%3E%3C/g%3E%3C/svg%3E")`
+            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='%23000000' fill-opacity='0.45'%3E%3Cpath d='M50 50c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10zM10 10c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10c0 5.523-4.477 10-10 10S0 25.523 0 20s4.477-10 10-10zm10 8c4.418 0 8-3.582 8-8s-3.582-8-8-8-8 3.582-8 8 3.582 8 8 8zm40 40c4.418 0 8-3.582 8-8s-3.582-8-8-8-8 3.582-8 8 3.582 8 8 8z'/%3E%3C/g%3E%3C/svg%3E")`
           }}
-        ></div>
+        />
 
         {!activeChat ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-[#f8fafc] z-10">
-            <div className="w-24 h-24 rounded-full bg-[#00a884]/10 flex items-center justify-center mb-6">
-              <MessageSquare size={48} className="text-[#00a884]" />
+            <div className="w-20 h-20 rounded-2xl bg-[#00a884]/10 flex items-center justify-center mb-5">
+              <MessageSquare size={40} className="text-[#00a884]" />
             </div>
-            <h3 className="text-xl font-bold text-[#111b21]">WhatsApp Business Dashboard</h3>
-            <p className="text-sm text-[#667781] mt-2 max-w-sm">
-              Select a conversation from the left panel to read and send messages directly to your customers.
+            <h3 className="text-xl font-bold text-slate-900">Super Collections Chat Box</h3>
+            <p className="text-sm text-slate-500 mt-2 max-w-sm">
+              Select a customer conversation on the left to read messages, pause/resume the bot, or reply directly.
             </p>
           </div>
         ) : (
           <>
-            {/* Chat header */}
-            <div className="flex items-center gap-3 px-4 py-3 bg-[#f0f2f5] border-b border-[#d1d7db] shadow-sm shrink-0 z-10">
-              <button
-                onClick={() => { setActiveChat(null); navigate('/chats', { replace: true }); }}
-                className="md:hidden min-w-11 min-h-11 flex items-center justify-center rounded-full hover:bg-[#eaebeb] text-[#54656f] active:scale-90 transition-all duration-200"
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div className="w-10 h-10 rounded-full bg-[#00a884]/15 text-[#00a884] flex items-center justify-center text-base font-bold">
-                {String(activeChat.customerName || activeChat.customerPhone || 'C')[0].toUpperCase()}
+            {/* Crisp White Chat Header (matching Chat Box App) */}
+            <div className="flex items-center justify-between gap-3 px-4 md:px-5 py-3 bg-white border-b border-slate-200 shrink-0 z-10">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  onClick={() => { setActiveChat(null); navigate('/chats', { replace: true }); }}
+                  className="md:hidden w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-600 shrink-0"
+                >
+                  <ArrowLeft size={18} />
+                </button>
+                <div className="w-10 h-10 rounded-full bg-[#00a884] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                  {String(activeChat.customerName || activeChat.customerPhone || 'C')[0].toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {activeChat.customerName || activeChat.customerPhone}
+                    </p>
+                    {activeChat.lastUpdated && (
+                      <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-medium shrink-0">
+                        {formatChatListTimestamp(activeChat.lastUpdated)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
+                    <span>{activeChat.customerPhone}</span>
+                    <span className="inline-flex items-center gap-1 text-[#00a884] font-medium">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#00a884]" />
+                      WhatsApp
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-[#111b21] truncate">{activeChat.customerName || activeChat.customerPhone}</p>
-                <p className="text-xs text-[#667781]">{activeChat.customerPhone}</p>
+
+              {/* Right Pill Actions */}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={handleToggleBot}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95 ${
+                    activeChat.botPaused
+                      ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-emerald-50 hover:border-emerald-200 hover:text-[#008069]'
+                      : 'bg-emerald-50 border-emerald-200 text-[#008069] hover:bg-amber-50 hover:border-amber-200 hover:text-amber-800'
+                  }`}
+                >
+                  {activeChat.botPaused ? <BotOff size={14} /> : <Bot size={14} />}
+                  <span>{activeChat.botPaused ? 'Bot Paused' : 'Bot Active'}</span>
+                </button>
+                <button
+                  onClick={() => navigate('/orders')}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <ShoppingBag size={14} className="text-[#00a884]" />
+                  <span>Orders</span>
+                </button>
               </div>
-              {/* Bot toggle */}
-              <button
-                onClick={handleToggleBot}
-                className={`flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-lg text-xs font-bold transition-colors duration-300 ease-in-out shadow-sm active:scale-95 ${
-                  activeChat.botPaused
-                    ? 'bg-amber-100 text-amber-800 hover:bg-[#00a884]/20 hover:text-[#00a884]'
-                    : 'bg-[#e0f2fe] text-blue-800 hover:bg-amber-200 hover:text-amber-900'
-                }`}
-              >
-                {activeChat.botPaused ? <BotOff size={14} /> : <Bot size={14} />}
-                {activeChat.botPaused ? 'Bot Paused' : 'Bot Active'}
-              </button>
             </div>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3 z-10">
+            {/* Messages Thread */}
+            <div className="flex-1 overflow-y-auto px-4 md:px-7 py-4 space-y-2.5 z-10">
               {loadingMsgs ? (
                 <Loader size="sm" text="Loading messages..." />
               ) : messages.length === 0 ? (
@@ -377,108 +520,125 @@ export default function ChatsPage() {
                 messages.map((msg, i) => {
                   const isSentByUs = msg.sender === 'owner' || msg.sender === 'bot';
                   const isEditing = editingIndex === i;
-                  return (
-                    <div key={i} className={`flex ${isSentByUs ? 'justify-end' : 'justify-start'}`}>
-                      <div 
-                        className={`max-w-[70%] rounded-xl px-3.5 py-2 shadow-sm relative group ${
-                          isSentByUs
-                            ? 'bg-[#d9fdd3] text-[#111b21] rounded-tr-none'
-                            : 'bg-white text-[#111b21] rounded-tl-none border border-[#e9edef]'
-                        }`}
-                      >
-                        {/* Action Menu Button */}
-                        <div className="absolute right-1 top-0.5 opacity-40 group-hover:opacity-100 transition-all z-20">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuIndex(activeMenuIndex === i ? null : i);
-                            }}
-                            className="p-0.5 rounded-full hover:bg-black/5 text-[#667781]"
-                          >
-                            <ChevronDown size={14} />
-                          </button>
+                  const currentDay = getDateDividerLabel(msg.timestamp);
+                  const prevDay = i > 0 ? getDateDividerLabel(messages[i - 1].timestamp) : '';
+                  const showDateDivider = currentDay && currentDay !== prevDay;
 
-                          {/* Message Dropdown Menu */}
-                          {activeMenuIndex === i && (
-                            <div className="absolute right-0 mt-1 w-32 bg-white rounded-lg shadow-lg border border-[#e9edef] py-1 z-30">
-                              {isSentByUs && msg.type === 'text' && (
+                  return (
+                    <div key={i}>
+                      {showDateDivider && (
+                        <div className="flex justify-center my-3">
+                          <span className="px-3.5 py-1 rounded-full bg-white/95 text-slate-500 text-[11px] font-semibold tracking-wide shadow-2xs border border-black/5">
+                            {currentDay}
+                          </span>
+                        </div>
+                      )}
+                      <div className={`flex ${isSentByUs ? 'justify-end' : 'justify-start'} msg-animate`}>
+                        <div
+                          className={`max-w-[78%] md:max-w-[65%] rounded-2xl px-3.5 py-2 shadow-xs relative group ${
+                            isSentByUs
+                              ? 'bg-[#008069] text-white rounded-tr-xs'
+                              : 'bg-white text-slate-900 rounded-tl-xs border border-black/5'
+                          }`}
+                        >
+                          {/* Action Menu Button */}
+                          <div className="absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuIndex(activeMenuIndex === i ? null : i);
+                              }}
+                              className={`p-0.5 rounded-full ${
+                                isSentByUs ? 'hover:bg-white/15 text-white/80' : 'hover:bg-black/5 text-slate-500'
+                              }`}
+                            >
+                              <ChevronDown size={14} />
+                            </button>
+
+                            {activeMenuIndex === i && (
+                              <div className="absolute right-0 mt-1 w-32 bg-white rounded-xl shadow-lg border border-slate-100 py-1 z-30">
+                                {isSentByUs && msg.type === 'text' && (
+                                  <button
+                                    onClick={() => handleEditInit(i, msg.text)}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+                                  >
+                                    <Pencil size={12} /> Edit
+                                  </button>
+                                )}
                                 <button
-                                  onClick={() => handleEditInit(i, msg.text)}
-                                  className="w-full text-left px-3 py-1.5 text-xs text-[#111b21] hover:bg-[#f0f2f5] flex items-center gap-1.5"
+                                  onClick={() => handleDeleteMessage(i)}
+                                  className="w-full text-left px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-1.5"
                                 >
-                                  <Pencil size={12} /> Edit
+                                  <Trash2 size={12} /> Delete
                                 </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {msg.imageUrl && (
+                            <img
+                              src={msg.imageUrl}
+                              alt="shared"
+                              className="rounded-xl mb-1.5 max-w-full border border-black/10"
+                            />
+                          )}
+
+                          {isEditing ? (
+                            <div className="flex flex-col gap-1.5 mt-0.5">
+                              <textarea
+                                rows={2}
+                                value={editingText}
+                                onChange={(e) => setEditingText(e.target.value)}
+                                className="w-full px-2.5 py-1.5 text-xs border border-[#00a884] rounded-lg focus:outline-none resize-none bg-white text-slate-900"
+                              />
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  onClick={() => setEditingIndex(null)}
+                                  className="p-1 rounded bg-white/90 text-slate-600 hover:bg-white"
+                                  title="Cancel"
+                                  disabled={editingSubmit}
+                                >
+                                  <X size={14} />
+                                </button>
+                                <button
+                                  onClick={() => handleEditSave(i)}
+                                  className="p-1 rounded bg-white text-[#008069] hover:bg-emerald-50"
+                                  title="Save"
+                                  disabled={editingSubmit || !editingText.trim()}
+                                >
+                                  <Check size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            msg.text && (
+                              <p className="text-[13.5px] leading-relaxed break-words pr-3 whitespace-pre-wrap">
+                                {msg.text}
+                              </p>
+                            )
+                          )}
+
+                          {!isEditing && (
+                            <div className="flex items-center justify-end gap-1 mt-1 select-none">
+                              {msg.edited && (
+                                <span className={`text-[9px] italic ${isSentByUs ? 'text-white/70' : 'text-slate-400'}`}>
+                                  edited
+                                </span>
                               )}
-                              <button
-                                onClick={() => handleDeleteMessage(i)}
-                                className="w-full text-left px-3 py-1.5 text-xs text-rose-600 hover:bg-[#f0f2f5] flex items-center gap-1.5"
-                              >
-                                <Trash2 size={12} /> Delete
-                              </button>
+                              <span className={`text-[10px] ${isSentByUs ? 'text-white/80' : 'text-slate-400'}`}>
+                                {formatTime(msg.timestamp)}
+                              </span>
+                              {isSentByUs && (
+                                <span
+                                  className={msg.sender === 'owner' ? 'text-[#a5f3fc]' : 'text-white/80'}
+                                  title={msg.sender === 'owner' ? 'Sent by Owner' : 'Sent by Bot'}
+                                >
+                                  <CheckCheck size={14} className="stroke-[2.2]" />
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
-
-                        {msg.imageUrl && (
-                          <img src={msg.imageUrl} alt="shared" className="rounded-lg mb-1.5 max-w-full border border-black/5" />
-                        )}
-
-                        {isEditing ? (
-                          /* Inline Edit Field */
-                          <div className="flex flex-col gap-1.5 mt-0.5">
-                            <textarea
-                              rows={2}
-                              value={editingText}
-                              onChange={(e) => setEditingText(e.target.value)}
-                              className="w-full px-2 py-1 text-xs border border-[#00a884] rounded focus:outline-none resize-none bg-white text-[#111b21]"
-                            />
-                            <div className="flex justify-end gap-1.5">
-                              <button
-                                onClick={() => setEditingIndex(null)}
-                                className="p-1 text-gray-500 hover:bg-black/5 rounded"
-                                title="Cancel"
-                                disabled={editingSubmit}
-                              >
-                                <X size={14} />
-                              </button>
-                              <button
-                                onClick={() => handleEditSave(i)}
-                                className="p-1 text-[#00a884] hover:bg-black/5 rounded"
-                                title="Save"
-                                disabled={editingSubmit || !editingText.trim()}
-                              >
-                                <Check size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          /* Message Text Bubble */
-                          msg.text && (
-                            <p className="text-[13.5px] leading-relaxed break-words pr-4 whitespace-pre-wrap">
-                              {msg.text}
-                            </p>
-                          )
-                        )}
-
-                        {/* Timestamp & Indicators */}
-                        {!isEditing && (
-                          <div className="flex items-center justify-end gap-1 mt-1 select-none">
-                            {msg.edited && (
-                              <span className="text-[9px] text-[#667781] italic">edited</span>
-                            )}
-                            <span className="text-[10px] text-[#667781]">
-                              {formatDate(msg.timestamp)}
-                            </span>
-                            {isSentByUs && (
-                              <span 
-                                className={`${msg.sender === 'owner' ? 'text-[#53bdeb]' : 'text-[#8696a0]'} ml-0.5`} 
-                                title={msg.sender === 'owner' ? 'Read' : 'Delivered'}
-                              >
-                                <CheckCheck size={14} className="stroke-[2.5]" />
-                              </span>
-                            )}
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -487,30 +647,75 @@ export default function ChatsPage() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input area */}
-            <div className="px-4 py-3 bg-[#f0f2f5] border-t border-[#d1d7db] shrink-0 z-10">
-              <div className="flex gap-2">
+            {/* Bottom White Message Bar (matching Chat Box App) */}
+            <div className="px-3 md:px-4 py-2.5 bg-white border-t border-slate-200 shrink-0 z-20 relative">
+              {showQuickReplies && (
+                <div
+                  onClick={e => e.stopPropagation()}
+                  className="absolute bottom-16 left-4 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-30"
+                >
+                  <p className="px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Quick Replies
+                  </p>
+                  {QUICK_REPLIES.map((qr, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setText(qr);
+                        setShowQuickReplies(false);
+                        inputRef.current?.focus();
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs text-slate-700 hover:bg-emerald-50 hover:text-[#008069] transition-colors"
+                    >
+                      {qr}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowQuickReplies(v => !v);
+                  }}
+                  title="Quick replies"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#008069] transition-colors shrink-0"
+                >
+                  <Plus size={20} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText(prev => prev + (prev && !prev.endsWith(' ') ? ' 😊' : '😊'));
+                    inputRef.current?.focus();
+                  }}
+                  title="Insert smile emoji"
+                  className="hidden sm:flex w-9 h-9 rounded-full items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-[#008069] transition-colors shrink-0"
+                >
+                  <Smile size={19} />
+                </button>
                 <input
+                  ref={inputRef}
                   type="text"
                   value={text}
                   onChange={e => setText(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
                   placeholder="Type a message..."
-                  className="flex-1 px-4 py-2 min-h-11 text-sm rounded-lg border border-transparent bg-white text-[#111b21] placeholder-[#667781] focus:outline-none focus:ring-1 focus:ring-[#00a884] transition-all"
+                  className="flex-1 px-4 py-2.5 text-sm rounded-full bg-slate-100 text-slate-900 placeholder-slate-400 border border-transparent focus:bg-white focus:border-[#00a884] focus:outline-none focus:ring-2 focus:ring-[#00a884]/20 transition-all"
                 />
                 <button
+                  type="button"
                   onClick={handleSend}
                   disabled={sending || !text.trim()}
-                  className="w-11 h-11 rounded-full bg-[#00a884] flex items-center justify-center text-white hover:bg-[#008f72] active:scale-90 disabled:opacity-50 transition-all duration-200 shrink-0 shadow-sm"
+                  title="Send message"
+                  className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#008069] active:scale-95 disabled:opacity-50 flex items-center justify-center text-white transition-all shrink-0 shadow-sm"
                 >
                   <Send size={16} />
                 </button>
               </div>
-              {Boolean(formatDate(activeChat?.lastUpdated)) && (
-                <p className="text-[10px] text-[#667781] text-center mt-2 font-medium">
-                  Last active: {formatDate(activeChat.lastUpdated)}
-                </p>
-              )}
             </div>
           </>
         )}

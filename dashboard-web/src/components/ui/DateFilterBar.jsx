@@ -18,7 +18,7 @@ export default function DateFilterBar({ filter, onChange }) {
           onClick={() => onChange({ mode })}
           className={`px-3 py-2 min-h-11 rounded-xl text-xs font-semibold transition-colors duration-200 ${
             filter.mode === mode
-              ? 'bg-indigo-600 text-white shadow-sm'
+              ? 'bg-[#00a884] text-white shadow-sm'
               : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
           }`}
         >
@@ -28,7 +28,7 @@ export default function DateFilterBar({ filter, onChange }) {
       <label
         className={`flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-xl border cursor-pointer ${
           filter.mode === 'custom'
-            ? 'bg-indigo-600 border-indigo-600'
+            ? 'bg-[#00a884] border-[#00a884]'
             : 'bg-white border-gray-200 hover:bg-gray-50'
         }`}
       >
