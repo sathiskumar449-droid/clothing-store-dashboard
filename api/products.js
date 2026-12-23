@@ -518,18 +518,14 @@ export const syncProducts = async (req, res) => {
         // stock_status / qty / computed result — visible in Vercel logs.
         const dbProducts = products.map(p => mapWooProductToDb(p));
 
-        console.log('[SyncProducts] First mapped row about to be upserted:', JSON.stringify(dbProducts[0]));
-
-        // Batch upsert to Supabase
-        const { data, error } = await supabase
-            .from('products')
-            .upsert(dbProducts, { onConflict: 'id' })
-            .select();
-
-        if (error) throw error;
-
-        const sample = (data || []).find(r => r.id === dbProducts[0]?.id);
-        console.log('[SyncProducts] Row returned by Supabase after upsert:', JSON.stringify(sample));
+        // Chunked batch upsert without .select() so large catalogs finish well within Vercel's 10s limit
+        for (let i = 0; i < dbProducts.length; i += 250) {
+            const batch = dbProducts.slice(i, i + 250);
+            const { error } = await supabase
+                .from('products')
+                .upsert(batch, { onConflict: 'id' });
+            if (error) throw error;
+        }
 
         // ─── Reconciliation: remove anything no longer live ───
         // getWooProducts() (dashboard-web/src/api/productsApi.js) fetches the FULL published
@@ -563,15 +559,16 @@ export const syncProducts = async (req, res) => {
         const staleIds = knownIds.map(r => r.id).filter(id => !liveIds.has(id));
         const staleRatio = knownIds.length > 0 ? staleIds.length / knownIds.length : 0;
 
+        const reconcileFull = req.body?.reconcileFull === true && dbProducts.length >= 100;
         let deletedCount = 0;
-        if (staleIds.length > 0 && staleRatio <= 0.5) {
-            for (let i = 0; i < staleIds.length; i += 50) {
-                const batch = staleIds.slice(i, i + 50);
+        if (staleIds.length > 0 && (staleRatio <= 0.5 || reconcileFull)) {
+            for (let i = 0; i < staleIds.length; i += 200) {
+                const batch = staleIds.slice(i, i + 200);
                 const { error: deleteError } = await supabase.from('products').delete().in('id', batch);
                 if (deleteError) throw deleteError;
             }
             deletedCount = staleIds.length;
-            console.log(`🗑️ [SyncProducts] Removed ${deletedCount} product(s) no longer published in WooCommerce: ${staleIds.join(', ')}`);
+            console.log(`🗑️ [SyncProducts] Removed ${deletedCount} product(s) no longer published in WooCommerce.`);
         } else if (staleIds.length > 0) {
             console.warn(`[SyncProducts] ${staleIds.length}/${knownIds.length} Supabase products (${Math.round(staleRatio * 100)}%) are missing from this sync's fetch — skipping delete as a safety guard.`);
         }
@@ -882,6 +879,20 @@ export const checkMirroredProductImages = async (req, res) => {
             from += 1000;
         }
 
+        // Also index files already present in the 'product-images' storage bucket so partial
+        // or previous runs reuse uploaded thumbnails without re-uploading from Chrome.
+        const bucketFiles = new Set();
+        let offset = 0;
+        while (true) {
+            const { data: bList, error: bErr } = await supabase.storage
+                .from('product-images')
+                .list('', { limit: 1000, offset });
+            if (bErr || !bList || bList.length === 0) break;
+            for (const f of bList) bucketFiles.add(f.name);
+            if (bList.length < 1000) break;
+            offset += 1000;
+        }
+
         const mirrored = {};
         const needUpload = [];
         for (const item of items) {
@@ -889,10 +900,15 @@ export const checkMirroredProductImages = async (req, res) => {
             const src = item?.src || '';
             if (!id || !src) continue;
             const hash = hashImageSrc(src);
-            const expectedSuffix = `/product-images/p_${id}_${hash}.jpg`;
+            const filename = `p_${id}_${hash}.jpg`;
+            const expectedSuffix = `/product-images/${filename}`;
             const currentUri = existingMap.get(id) || '';
             if (currentUri.includes(expectedSuffix)) {
                 mirrored[id] = currentUri;
+            } else if (bucketFiles.has(filename)) {
+                const { data: pub } = supabase.storage.from('product-images').getPublicUrl(filename);
+                if (pub?.publicUrl) mirrored[id] = pub.publicUrl;
+                else needUpload.push({ id, src, hash });
             } else {
                 needUpload.push({ id, src, hash });
             }
