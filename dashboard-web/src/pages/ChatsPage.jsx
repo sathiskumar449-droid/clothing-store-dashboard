@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Send, Bot, BotOff, Trash2, ArrowLeft, RefreshCw, MessageSquare,
   CheckCheck, ChevronDown, Pencil, X, Check, Search, Plus, Smile, ShoppingBag
@@ -80,6 +80,7 @@ function isTodayTimestamp(ts) {
 export default function ChatsPage() {
   const { phone: phoneParam } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [chats, setChats] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
@@ -119,12 +120,11 @@ export default function ChatsPage() {
 
   useAutoRefresh(fetchChats, 20000);
 
-  const openChat = useCallback(async (phone) => {
+  const loadChat = useCallback(async (phone) => {
     setLoadingMsgs(true);
     setEditingIndex(null);
     setActiveMenuIndex(null);
     setShowQuickReplies(false);
-    navigate(`/chats/${phone}`, { replace: true });
     try {
       const res = await getChatHistory(phone);
       const chat = res.data?.chat || {};
@@ -134,7 +134,23 @@ export default function ChatsPage() {
     } catch {/* silent */} finally {
       setLoadingMsgs(false);
     }
-  }, [navigate]);
+  }, []);
+
+  const openChat = useCallback((phone) => {
+    if (phone === phoneParam) {
+      loadChat(phone);
+      return;
+    }
+    navigate(`/chats/${phone}`, { state: { fromList: true } });
+  }, [navigate, phoneParam, loadChat]);
+
+  const handleMobileBack = useCallback(() => {
+    if (location.state?.fromList) {
+      navigate(-1);
+    } else {
+      navigate('/chats', { replace: true });
+    }
+  }, [location.state, navigate]);
 
   const refreshActiveChat = useCallback(async () => {
     if (!activeChat?.customerPhone) return;
@@ -150,12 +166,12 @@ export default function ChatsPage() {
 
   useEffect(() => {
     if (phoneParam) {
-      openChat(phoneParam);
+      loadChat(phoneParam);
     } else {
       setActiveChat(null);
       setMessages([]);
     }
-  }, [phoneParam, openChat]);
+  }, [phoneParam, loadChat]);
 
   const handleSend = async () => {
     if (!text.trim() || !activeChat || sending) return;
@@ -454,16 +470,18 @@ export default function ChatsPage() {
           </div>
         ) : (
           <>
-            {/* Crisp White Chat Header (matching Chat Box App) */}
-            <div className="flex items-center justify-between gap-3 px-4 md:px-5 py-3 bg-white border-b border-slate-200 shrink-0 z-10">
-              <div className="flex items-center gap-3 min-w-0">
+            {/* Crisp White Chat Header (matching Chat Box App + WhatsApp Mobile) */}
+            <div className="flex items-center justify-between gap-2 px-2.5 sm:px-4 md:px-5 py-2.5 md:py-3 bg-white border-b border-slate-200 shrink-0 z-10">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 <button
-                  onClick={() => { setActiveChat(null); navigate('/chats', { replace: true }); }}
-                  className="md:hidden w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-600 shrink-0"
+                  type="button"
+                  onClick={handleMobileBack}
+                  aria-label="Back to chats"
+                  className="md:hidden w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 active:bg-slate-200 text-slate-700 shrink-0"
                 >
-                  <ArrowLeft size={18} />
+                  <ArrowLeft size={20} />
                 </button>
-                <div className="w-10 h-10 rounded-full bg-[#00a884] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                <div className="w-9 h-9 md:w-10 md:h-10 rounded-full bg-[#00a884] text-white flex items-center justify-center text-sm font-bold shrink-0">
                   {String(activeChat.customerName || activeChat.customerPhone || 'C')[0].toUpperCase()}
                 </div>
                 <div className="min-w-0">
@@ -477,9 +495,9 @@ export default function ChatsPage() {
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                    <span>{activeChat.customerPhone}</span>
-                    <span className="inline-flex items-center gap-1 text-[#00a884] font-medium">
+                  <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-slate-500 mt-0.5">
+                    <span className="truncate">{activeChat.customerPhone}</span>
+                    <span className="inline-flex items-center gap-1 text-[#00a884] font-medium shrink-0">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#00a884]" />
                       WhatsApp
                     </span>
@@ -488,10 +506,10 @@ export default function ChatsPage() {
               </div>
 
               {/* Right Pill Actions */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
                 <button
                   onClick={handleToggleBot}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95 ${
+                  className={`flex items-center gap-1 md:gap-1.5 px-2.5 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-semibold border transition-all active:scale-95 ${
                     activeChat.botPaused
                       ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-emerald-50 hover:border-emerald-200 hover:text-[#008069]'
                       : 'bg-emerald-50 border-emerald-200 text-[#008069] hover:bg-amber-50 hover:border-amber-200 hover:text-amber-800'
@@ -511,7 +529,7 @@ export default function ChatsPage() {
             </div>
 
             {/* Messages Thread */}
-            <div className="flex-1 overflow-y-auto px-4 md:px-7 py-4 space-y-2.5 z-10">
+            <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-7 py-3 md:py-4 space-y-2.5 z-10">
               {loadingMsgs ? (
                 <Loader size="sm" text="Loading messages..." />
               ) : messages.length === 0 ? (
@@ -535,7 +553,7 @@ export default function ChatsPage() {
                       )}
                       <div className={`flex ${isSentByUs ? 'justify-end' : 'justify-start'} msg-animate`}>
                         <div
-                          className={`max-w-[78%] md:max-w-[65%] rounded-2xl px-3.5 py-2 shadow-xs relative group ${
+                          className={`max-w-[85%] md:max-w-[65%] rounded-2xl px-3.5 py-2 shadow-xs relative group ${
                             isSentByUs
                               ? 'bg-[#008069] text-white rounded-tr-xs'
                               : 'bg-white text-slate-900 rounded-tl-xs border border-black/5'
