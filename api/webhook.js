@@ -5032,9 +5032,10 @@ async function handleIntent(intentResult, session, products, from) {
                 cleanedQ.includes('partywear') || queryWords.includes('partywear') ||
                 cleanedQ.includes('paryy') || queryWords.includes('paryy');
             if (isPartyWearSearch) {
-                const partyWearCat = inStock.find(p => (p.category || '').toLowerCase() === 'party wear')?.category
+                const partyWearCat = inStock.find(p => (p.category || '').toLowerCase() === 'party wear shirt')?.category
+                    || inStock.find(p => (p.category || '').toLowerCase() === 'party wear')?.category
                     || inStock.find(p => (p.category || '').toLowerCase().includes('party'))?.category
-                    || 'Party Wear';
+                    || 'Party Wear Shirt';
                 bestCategory = partyWearCat;
             }
 
