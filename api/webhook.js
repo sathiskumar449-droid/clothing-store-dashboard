@@ -928,9 +928,18 @@ const PROXY_ALLOWED_HOSTS = new Set(['www.supercollections.in', 'supercollection
 // route sidesteps that: Meta fetches from our already-reachable Vercel domain, and we do the real
 // fetch to supercollections.in server-side, where it works.
 const getProxiedImageUrl = (rawUrl) => {
+    if (!rawUrl) return rawUrl;
+    try {
+        const parsed = new URL(rawUrl);
+        if (!PROXY_ALLOWED_HOSTS.has(parsed.hostname)) {
+            return rawUrl;
+        }
+    } catch {
+        return rawUrl;
+    }
     const base = process.env.PUBLIC_BASE_URL ||
         (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);
-    if (!base || !rawUrl) return rawUrl;
+    if (!base) return rawUrl;
     return `${base}/api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
 };
 
@@ -2565,6 +2574,8 @@ const normalizeSearchSpelling = (s) => s
     .replace(/\bshrt\b/g, 'shirt')
     .replace(/\bshir\b/g, 'shirt')
     .replace(/\bhood(?:ies|ie|ys)?\b/g, 'hoody')
+    .replace(/\bjackets?\b/g, 'jacket')
+    .replace(/\bjakets?\b/g, 'jacket')
     .replace(/\btrousers?\b/g, 'trouser')
     .replace(/\btraks?\b/g, 'track')
     .replace(/\btrach\b/g, 'track')
@@ -7322,6 +7333,18 @@ async function handleMessage(msg) {
                     await logChatMessage(from, 'bot', `${card.body}\n[${card.buttonText}]`, 'text', null, cardMsgId);
                 } catch (err) {
                     console.error('[sendProductCards] Failed to send product card:', JSON.stringify(err.response?.data || err.message, null, 2));
+                    try {
+                        if (card.imageUrl && card.imageUrl.startsWith('http')) {
+                            await sendImage(from, card.imageUrl, '');
+                            await logChatMessage(from, 'bot', '', 'image', card.imageUrl);
+                        }
+                        const ctaRes = await sendCtaUrlMessage(from, card.body, card.buttonText || 'Shop Now', card.url);
+                        const fallbackMsgId = ctaRes?.messages?.[0]?.id;
+                        if (fallbackMsgId) sentMsgId = fallbackMsgId;
+                        await logChatMessage(from, 'bot', `${card.body}\n[${card.buttonText || 'Shop Now'}]`, 'text', null, fallbackMsgId);
+                    } catch (fbErr) {
+                        console.error('[sendProductCards] Fallback failed:', JSON.stringify(fbErr.response?.data || fbErr.message, null, 2));
+                    }
                 }
             }
         }
